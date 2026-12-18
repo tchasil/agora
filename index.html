@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ágora — conversas e debates com filósofos</title>
+<meta name="description" content="Converse com filósofos ou ponha-os a debater. Cada resposta indica as fontes académicas em que se apoia: obras do próprio filósofo, a Stanford Encyclopedia of Philosophy e estudos publicados, encontrados no OpenAlex.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topo">
+  <button id="menu" class="icone so-movel" aria-label="Abrir menu">☰</button>
+  <a href="#" id="inicio" class="marca"><span class="logo">Á</span> Ágora</a>
+  <div class="topo-acoes">
+    <button id="btn-debate" class="btn claro">Novo debate</button>
+    <button id="btn-defs" class="btn fantasma">Definições</button>
+  </div>
+</header>
+
+<div class="corpo">
+  <aside id="lateral" class="lateral">
+    <h2>Conversar com</h2>
+    <ul id="lista-filosofos" class="lista-fil"></ul>
+    <button id="btn-novo-fil" class="btn linha">+ Outro pensador</button>
+    <h2>Guardados</h2>
+    <ul id="lista-convs" class="lista-convs"></ul>
+    <p class="nota-lateral">As conversas ficam guardadas só neste browser.</p>
+  </aside>
+
+  <main id="principal">
+    <!-- Ecrã inicial -->
+    <section id="ecra-inicio" class="inicio">
+      <div class="inicio-texto">
+        <h1>Converse com os filósofos ou ponha-os a debater</h1>
+        <p>Cada filósofo responde à sua maneira, com o seu temperamento e as suas convicções. Todas as afirmações remetem para fontes académicas: as obras do próprio, a <em>Stanford Encyclopedia of Philosophy</em> e estudos publicados, encontrados em tempo real no OpenAlex. Pode sempre ver como cada resposta foi construída.</p>
+        <div class="inicio-acoes">
+          <button class="btn primario" id="btn-debate-2">Começar um debate</button>
+          <span class="ou">ou escolha alguém para conversar</span>
+        </div>
+      </div>
+      <div id="grelha" class="grelha"></div>
+    </section>
+
+    <!-- Conversa / debate -->
+    <section id="ecra-conv" class="conv" hidden>
+      <div class="conv-topo">
+        <div id="conv-titulo" class="conv-titulo"></div>
+        <div class="conv-acoes">
+          <button id="btn-exportar" class="btn fantasma pequeno">Exportar</button>
+          <button id="btn-apagar" class="btn fantasma pequeno">Apagar</button>
+        </div>
+      </div>
+      <div id="mensagens" class="mensagens" aria-live="polite"></div>
+      <div id="estado" class="estado" hidden></div>
+      <div id="debate-ctl" class="debate-ctl" hidden>
+        <button id="btn-proxima" class="btn primario">Próxima intervenção</button>
+        <button id="btn-ronda" class="btn linha">Ronda completa</button>
+        <button id="btn-parar" class="btn fantasma" hidden>Parar</button>
+        <span id="prox-estado" class="prox-estado" aria-live="polite"></span>
+      </div>
+      <form id="composer" class="composer">
+        <textarea id="entrada" rows="2" placeholder="Escreva a sua pergunta…"></textarea>
+        <button type="button" class="mic" data-alvo="entrada" aria-label="Ditar por voz" title="Ditar por voz"></button>
+        <button class="btn primario" id="btn-enviar">Enviar</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- Definições -->
+<dialog id="dlg-defs" class="dlg">
+  <form method="dialog" id="form-defs">
+    <h2>Definições</h2>
+    <p id="defs-proxy" class="aviso" hidden>Esta instalação já tem acesso partilhado ao Gemini. Só precisa de pôr uma chave se quiser usar a sua própria quota.</p>
+    <label for="f-chave">Chave da API Gemini (gratuita)</label>
+    <input id="f-chave" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui a chave">
+    <p class="ajuda">Peça-a em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> com uma conta Google. Para ficar sempre gratuita, não ative a faturação. A chave é guardada só neste browser e é enviada apenas ao Google.</p>
+    <label for="f-modelo">Modelo</label>
+    <div class="linha-campo">
+      <select id="f-modelo"></select>
+      <button type="button" id="btn-modelos" class="btn linha pequeno">Atualizar lista</button>
+    </div>
+    <label for="f-extensao">Extensão das respostas</label>
+    <select id="f-extensao">
+      <option value="curta">Curta (~90 palavras)</option>
+      <option value="media">Média (~170 palavras)</option>
+      <option value="longa">Longa (~300 palavras)</option>
+    </select>
+    <label for="f-openalex">Chave OpenAlex (opcional)</label>
+    <input id="f-openalex" type="password" autocomplete="off" spellcheck="false" placeholder="Opcional">
+    <p class="ajuda">Sem chave, o OpenAlex dá cerca de 100 pesquisas grátis por dia a cada ligação à internet. Com uma chave grátis de <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org</a>, passam a ser cerca de 1000. Quando o limite acaba, a aplicação passa a pesquisar no Crossref.</p>
+    <div class="dlg-acoes">
+      <button value="cancel" class="btn fantasma">Cancelar</button>
+      <button value="ok" id="btn-guardar-defs" class="btn primario">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Novo debate -->
+<dialog id="dlg-debate" class="dlg">
+  <form method="dialog" id="form-debate">
+    <h2>Novo debate</h2>
+    <p class="rotulo">Participantes (2 a 5)</p>
+    <div id="escolha-fil" class="escolha-fil"></div>
+    <label for="f-tema">Tema ou pergunta</label>
+    <div class="campo-mic">
+      <textarea id="f-tema" rows="2" placeholder="Escreva ou dite o tema. Por exemplo: somos livres, ou tudo está determinado?"></textarea>
+      <button type="button" class="mic" data-alvo="f-tema" aria-label="Ditar o tema por voz" title="Ditar por voz"></button>
+    </div>
+    <div class="sugestoes-cab"><span id="sugestoes-nota" class="ajuda"></span><button type="button" id="btn-outros-temas" class="ligacao">Outros temas</button></div>
+    <div class="sugestoes" id="sugestoes"></div>
+    <label for="f-contexto">Contexto (opcional)</label>
+    <div class="campo-mic">
+      <textarea id="f-contexto" rows="3" placeholder="O que quer ver discutido e como. Por exemplo: centrem-se no caso de Antígona; quero um debate duro, com perguntas diretas entre eles."></textarea>
+      <button type="button" class="mic" data-alvo="f-contexto" aria-label="Ditar o contexto por voz" title="Ditar por voz"></button>
+    </div>
+    <div class="dlg-acoes">
+      <button value="cancel" class="btn fantasma">Cancelar</button>
+      <button value="ok" class="btn primario">Abrir o debate</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Outro pensador -->
+<dialog id="dlg-fil" class="dlg">
+  <form method="dialog" id="form-fil">
+    <h2>Outro pensador</h2>
+    <p>Escreva o nome de um filósofo ou pensador. O Gemini constrói o perfil e o OpenAlex procura estudos académicos sobre ele. Este perfil é marcado como <strong>gerado automaticamente</strong>: os perfis incluídos na aplicação foram verificados um a um, este não.</p>
+    <label for="f-nome">Nome</label>
+    <input id="f-nome" placeholder="Por exemplo: Eduardo Lourenço, Agostinho da Silva, Antero de Quental">
+    <p id="fil-estado" class="ajuda"></p>
+    <div class="dlg-acoes">
+      <button value="cancel" class="btn fantasma">Cancelar</button>
+      <button value="ok" id="btn-criar-fil" class="btn primario">Criar perfil</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Exportar -->
+<dialog id="dlg-export" class="dlg largo">
+  <form method="dialog">
+    <h2>Exportar</h2>
+    <textarea id="export-texto" rows="14" readonly></textarea>
+    <div class="dlg-acoes">
+      <button type="button" id="btn-copiar" class="btn linha">Copiar</button>
+      <button type="button" id="btn-descarregar" class="btn linha">Descarregar .md</button>
+      <button value="ok" class="btn primario">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="filosofos.js"></script>
+<script src="temas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
