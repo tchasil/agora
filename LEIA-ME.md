@@ -1,12 +1,15 @@
 # Ágora: conversas e debates com filósofos
 
-**Endereço público:** https://agora-filosofos.netlify.app
+**Endereço público:** https://tchasil.github.io/agora/
+
+(Código em https://github.com/tchasil/agora. A antiga cópia em agora-filosofos.netlify.app deixou de ser atualizada.)
 
 A Ágora é uma página web sem servidor, gratuita do princípio ao fim:
 
 - **Gemini** (Google AI Studio, plano grátis) escreve as falas.
 - **OpenAlex** e **Crossref** (bases académicas abertas e grátis) fornecem os estudos citados.
-- O alojamento é grátis no **Netlify** ou no **GitHub Pages**.
+- O alojamento é grátis no **GitHub Pages**: publicar alterações não gasta nada.
+- O **ditado** e a **leitura em voz alta** usam o reconhecimento e as vozes do próprio browser, sem custos.
 
 ## Como as fontes são garantidas
 
@@ -33,15 +36,17 @@ Depois abra http://127.0.0.1:8765, carregue em **Definições** e cole a chave G
 
 Nota: no plano grátis, o Google pode usar o que se escreve para melhorar os seus produtos. Não escreva dados pessoais nas conversas.
 
-## Publicar e partilhar por link (grátis)
+## Publicar alterações (grátis)
 
-**Opção mais simples: Netlify Drop**
-1. Abra https://app.netlify.com/drop e crie uma conta grátis (não pede cartão).
-2. Arraste esta pasta `filosofos` para a página. Recebe logo um link para partilhar.
+A página é servida pelo GitHub Pages a partir do ramo `main` deste repositório. Para publicar uma alteração:
 
-**Alternativa: GitHub Pages**
-1. Crie um repositório público no GitHub e carregue os ficheiros desta pasta.
-2. Em *Settings → Pages*, escolha o ramo `main` e a pasta raiz. O link fica `https://<utilizador>.github.io/<repositório>/`.
+    git add -A && git commit -m "Descrição da alteração" && git push
+
+Um ou dois minutos depois, a nova versão está em https://tchasil.github.io/agora/.
+
+## Vozes
+
+Cada intervenção tem um botão **Ouvir**, e o botão **Voz** no cimo da conversa lê em voz alta cada nova intervenção. As vozes são as do próprio browser e do aparelho, por isso variam de computador para computador (no Mac e no iPhone soam melhor). Nenhuma é a voz real do filósofo: o tom, o ritmo e as pausas de cada um estão em `vozes.js`, com uma nota sobre o que se sabe da maneira de falar de cada um e de onde vem essa informação.
 
 ## Quem paga o Gemini de quem abre o link?
 
@@ -55,6 +60,7 @@ Nota: no plano grátis, o Google pode usar o que se escreve para melhorar os seu
 | `index.html`, `estilo.css`, `app.js` | A aplicação |
 | `filosofos.js` | Perfis e bibliografia verificada dos 19 filósofos |
 | `temas.js` | 60 temas filosóficos, cada um ligado aos filósofos que o trataram |
+| `vozes.js` | Tom, ritmo e pausas da voz de cada filósofo, com o que se sabe sobre a maneira de falar de cada um |
 | `config.js` | Endereço do intermediário opcional |
 | `worker.js` | Intermediário opcional para o Cloudflare |
 

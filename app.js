@@ -461,6 +461,7 @@ function tituloConv(c) {
 
 /* ---------- Interface: conversa ---------- */
 function abrir(conv) {
+  if (conv !== atual) pararVoz();
   atual = conv;
   store.set('atual', conv?.id || null);
   $('#ecra-inicio').hidden = !!conv;
@@ -479,6 +480,7 @@ function abrir(conv) {
   temasConversa = conv.tipo === 'conversa' && !conv.mensagens.length ? { id: conv.id, lista: sugerirTemas(conv.participantes, 4) } : null;
   desenharMensagens();
   indicador();
+  atualizarBotaoVoz();
 }
 
 function apresentacao(f) {
@@ -533,7 +535,7 @@ function mensagemHTML(m) {
   const f = porId(m.autor) || { nome: m.autor, cor: '#555' };
   if (m.erro) return `<div class="msg fil">${avatar(f)}<div class="balao"><div class="quem">${esc(f.nome)}</div><p class="erro">${esc(m.texto)}</p><button type="button" class="ligacao" data-repetir="${esc(m.autor)}">Tentar de novo</button></div></div>`;
   return `<div class="msg fil">${avatar(f)}<div class="balao">
-    <div class="quem">${esc(f.nome)}</div>
+    <div class="quem">${esc(f.nome)}${sintese ? `<button type="button" class="ouvir${leitura?.msg === m.id ? ' a-ler' : ''}" data-ouvir="${esc(m.id)}" title="${esc(notaVoz(m.autor))}">${leitura?.msg === m.id ? 'Parar' : 'Ouvir'}</button>` : ''}</div>
     <div class="fala">${falaHTML(m)}</div>
     ${m.refs?.length ? `<ol class="refs">${m.refs.map(r => refHTML(r, f, m.id)).join('')}</ol>` : '<p class="ajuda">Esta intervenção não citou fontes.</p>'}
     ${processoHTML(m)}
@@ -612,6 +614,7 @@ async function intervir(filId) {
     m.t = Date.now();
     c.mensagens.push(m);
     ok = true;
+    anunciarParaVoz(c, m);
     return true;
   } catch (e) {
     if (e.semChave) { abrirDefs(); return false; }
@@ -839,6 +842,102 @@ $('#btn-descarregar').addEventListener('click', () => {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 
+/* ---------- Vozes: leitura em voz alta com as vozes do próprio browser (grátis, sem quota) ---------- */
+const sintese = 'speechSynthesis' in window ? window.speechSynthesis : null;
+const NOMES_M = /(felipe|daniel|diogo|duarte|eddy|reed|rocko|grandpa|ricardo|ant[oó]nio|jorge|thomas|male|masculin)/i;
+const NOMES_F = /(joana|catarina|luciana|fernanda|helena|raquel|francisca|flo\b|sandy|shelley|grandma|maria|google|female|feminin)/i;
+let vozesPt = [];
+let leitura = null;   // { msg, n }: o que está a ser lido
+let filaVoz = [];     // ids de mensagens à espera de ser lidas (modo automático)
+let nLeitura = 0;
+
+function carregarVozes() {
+  if (!sintese) return;
+  const pt = sintese.getVoices().filter(v => /^pt/i.test(v.lang));
+  vozesPt = [...pt.filter(v => /pt[-_]PT/i.test(v.lang)), ...pt.filter(v => !/pt[-_]PT/i.test(v.lang))];
+}
+if (sintese) { carregarVozes(); sintese.addEventListener?.('voiceschanged', carregarVozes); }
+
+const perfilVoz = id => (window.VOZES || {})[id] || { genero: '', tom: 1, ritmo: 1 };
+function notaVoz(id) {
+  const n = perfilVoz(id).nota;
+  return 'Voz interpretada, não é a voz real.' + (n ? ' ' + n : '');
+}
+function vozPara(id, conv) {
+  const p = perfilVoz(id);
+  const genero = v => NOMES_M.test(v.name) ? 'm' : NOMES_F.test(v.name) ? 'f' : '';
+  const ePT = v => /pt[-_]PT/i.test(v.lang);
+  const iguais = vozesPt.filter(v => genero(v) === p.genero);
+  const lista = iguais.filter(ePT).length ? iguais.filter(ePT) : iguais.length ? iguais : vozesPt.filter(ePT).length ? vozesPt.filter(ePT) : vozesPt;
+  if (!lista.length) return null;
+  // Filósofos do mesmo género ficam com vozes diferentes sempre que o aparelho tem várias.
+  const mesmos = (conv?.participantes || Object.keys(window.VOZES || {})).filter(k => perfilVoz(k).genero === p.genero);
+  return lista[Math.max(0, mesmos.indexOf(id)) % lista.length];
+}
+function textoParaLer(t) {
+  return String(t || '').replace(/\s*\[[PAB]\d+(?:\s*,\s*[PAB]\d+)*\]/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+}
+function dividirFrases(t) {
+  const pedacos = t.match(/[^.!?…;:]+[.!?…;:]*["»”)]*\s*/g) || [];
+  const frases = [];
+  // Não corta depois de iniciais ou abreviaturas: «G. W. F. Hegel», «séc. XIX», «a.C.», «cf.».
+  for (const p of pedacos) {
+    const ant = frases.at(-1);
+    if (ant && /(^|[\s(])([A-ZÀ-Ý]|[a-zà-ý]{1,3}|a\.C|d\.C|séc|cap|pág|vol|Sr|Sra|Dr|St)\.\s*$/.test(ant)) frases[frases.length - 1] = ant + p;
+    else frases.push(p);
+  }
+  return frases;
+}
+function marcarLeitura() {
+  document.querySelectorAll('[data-ouvir]').forEach(b => {
+    const ativo = leitura?.msg === b.dataset.ouvir;
+    b.classList.toggle('a-ler', ativo); b.textContent = ativo ? 'Parar' : 'Ouvir';
+  });
+}
+function pararVoz() {
+  nLeitura++; filaVoz = []; leitura = null;
+  sintese?.cancel(); marcarLeitura();
+}
+function lerMensagem(conv, msgId) {
+  const m = conv?.mensagens.find(x => x.id === msgId);
+  if (!sintese || !m || m.erro) return;
+  const p = perfilVoz(m.autor), voz = vozPara(m.autor, conv), n = ++nLeitura;
+  sintese.cancel();
+  leitura = { msg: m.id }; marcarLeitura();
+  // Frase a frase: evita o corte de textos longos no Chrome e permite pausas próprias de cada filósofo.
+  const frases = dividirFrases(textoParaLer(m.texto));
+  const guardadas = [];
+  const seguinte = i => {
+    if (n !== nLeitura) return;
+    if (i >= frases.length) {
+      leitura = null; marcarLeitura();
+      const prox = filaVoz.shift();
+      if (prox) lerMensagem(atual, prox);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(frases[i].trim());
+    u.lang = voz?.lang || 'pt-PT'; try { if (voz) u.voice = voz; } catch {}
+    u.pitch = p.tom || 1; u.rate = p.ritmo || 1;
+    u.onend = () => setTimeout(() => seguinte(i + 1), /[.!?…]["»”)]*\s*$/.test(frases[i]) ? (p.pausa || 150) : 40);
+    u.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled') seguinte(i + 1); };
+    guardadas.push(u); // evita que o browser descarte a frase antes de a acabar
+    try { sintese.speak(u); } catch { leitura = null; marcarLeitura(); }
+  };
+  seguinte(0);
+}
+function vozAuto() { return !!defs.vozAuto && !!sintese; }
+function atualizarBotaoVoz() {
+  const b = $('#btn-voz'); if (!b) return;
+  b.hidden = !sintese || !atual;
+  b.setAttribute('aria-pressed', vozAuto() ? 'true' : 'false');
+  b.textContent = vozAuto() ? 'Voz: ligada' : 'Voz: desligada';
+}
+function anunciarParaVoz(conv, m) {
+  if (!vozAuto() || conv !== atual || !m || m.erro) return;
+  // A voz nunca pode interromper o debate: qualquer falha fica por aqui.
+  try { if (leitura) filaVoz.push(m.id); else lerMensagem(conv, m.id); } catch { leitura = null; }
+}
+
 /* ---------- Ditado por voz ----------
    1.º o reconhecimento de voz do próprio browser (Chrome, Edge, Safari): grátis, sem chave.
    2.º se não existir ou falhar: grava o áudio e o Gemini transcreve-o (usa a mesma quota grátis). */
@@ -930,7 +1029,15 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Eventos ---------- */
+$('#btn-voz').addEventListener('click', () => {
+  defs.vozAuto = !defs.vozAuto; store.set('defs', defs);
+  if (!defs.vozAuto) pararVoz();
+  else toast('Cada nova intervenção vai ser lida em voz alta. As vozes são interpretações, não as vozes reais.', 5000);
+  atualizarBotaoVoz();
+});
 document.addEventListener('click', e => {
+  const ouvir = e.target.closest('[data-ouvir]');
+  if (ouvir) { if (leitura?.msg === ouvir.dataset.ouvir) pararVoz(); else { filaVoz = []; lerMensagem(atual, ouvir.dataset.ouvir); } return; }
   const rep = e.target.closest('[data-repetir]');
   if (rep) { if (!ocupado && atual) intervir(rep.dataset.repetir); return; }
   const tema = e.target.closest('[data-tema]');
